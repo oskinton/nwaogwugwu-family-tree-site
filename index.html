@@ -459,6 +459,9 @@ main{flex:1;min-height:0;position:relative;display:flex}
 @media (max-width:560px){.famfields,.famrow .row{margin-left:0!important}.famfields input{width:100%}.famfields label{flex:1 1 100%}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (max-width:380px){.tools{gap:5px}.tools button{padding:0 8px;font-size:.9rem}.tools button.sq{width:34px}.tools button.sz{padding:0 8px}}
+.linkish.danger{color:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .linkish.danger{color:#ff8a80}}
+:root[data-theme="dark"] .linkish.danger{color:#ff8a80}
 </style>
 </head>
 <body>
@@ -659,7 +662,7 @@ const DATA=P("Ukomadu Nwaogwugu","m",{aka:"Nwaogwugwu",u:[
       P("Goodluck Adi","m"),P("Chioma Adi","f"),P("Hope Ngozi Adi","f"),P("Okwuchi Adi","f"),P("Chinasa Adi","f"),P("Chiebere Adi","f"),P("Chibuihe Goodnews Adi","f"),P("Fine Chinwemmeri Adi","f")
     ]}]}),
     P("Ephraim Okebugwu Ahukanna","m",{u:[{sp:"Amarachi Peace Nwaejike",cnt:3,c:[
-      P("Ngozi Ahukanna","f",{u:[{sp:"Chukwundi Alozie",cnt:1,c:[P("Abigail Alozie","f")]}]}),
+      P("Ngozi Ahukanna","f",{u:[{solo:1,cnt:1,c:[P("Abigail Alozie","f")]}]}),
       P("Obinna Ahukanna","m",{u:[{sp:"Chinwe Joy Chibunna",cnt:1,c:[P("Chimnonyerem Kira Ahukanna","f")]}]}),
       P("Ucheoma Ahukanna","f")
     ]}]}),
@@ -733,7 +736,7 @@ function index(raw,parent,union,gen,branch){
   people.set(p.id,p);
   if(gen===2){p.ordRoot=++rootOrd;p.ordMother=union.children.length+1;}
   (raw.u||[]).forEach((ru,i)=>{
-    const u={of:p,i,ord:ru.ord||null,inh:!!ru.inh,cnt:ru.cnt||null,note:ru.note||null,sameAs:ru.sameAs||null,children:[],spouse:null,
+    const u={of:p,i,ord:ru.ord||null,inh:!!ru.inh,solo:!!ru.solo,cnt:ru.cnt||null,note:ru.note||null,sameAs:ru.sameAs||null,children:[],spouse:null,
              branch:gen===1?i+1:branch};
     if(ru.sp||ru.spq||ru.sp===null&&"sp" in ru){
       u.spouse={kind:"spouse",id:uid("sp-"+(slug(ru.sp||"")||"unnamed")),name:ru.sp||null,from:ru.from||null,q:ru.spq||null,union:u,partner:p,branch:u.branch};
@@ -1175,7 +1178,7 @@ function renderGaps(){
       const mm=mismatch(u);
       if(mm)items.push(`${who(p)}${u.spouse&&u.spouse.name?` and ${esc(u.spouse.name)}`:""}. ${esc(mm)}`);
       if(u.spouse&&u.spouse.q)items.push(`${who(u.spouse)}, ${esc(role(p))} of ${esc(p.name)}. ${esc(u.spouse.q)}`);
-      if(!u.spouse&&!u.unwed&&u.children.length)items.push(`${who(p)}. ${p.sex==="f"?"Her husband":p.sex==="m"?"His wife":"The other parent"} is not named in the record.`);
+      if(!u.spouse&&!u.unwed&&!u.solo&&u.children.length)items.push(`${who(p)}. ${p.sex==="f"?"Her husband":p.sex==="m"?"His wife":"The other parent"} is not named in the record.`);
       u.children.forEach(c=>{if(c.kind==="ph")items.push(`${who(p)}. ${esc(cap1(c.label))}.`);});
     });
     if(p.q)items.push(`${who(p)}. ${esc(p.q)}`);
@@ -1366,6 +1369,8 @@ function details(id){
   return out;
 }
 async function loadDetails(){
+  await hashIds();
+  cloud.hiddenH=(await sb.from("hidden_entries").select("h,at").limit(5000)).data||[];
   const rows=chk(await sb.from("person_details").select("person_id,field,value,updated_by,updated_at").limit(5000));
   const m=new Map(),ids=new Set();
   rows.forEach(r=>{if(!m.has(r.person_id))m.set(r.person_id,{});m.get(r.person_id)[r.field]={v:r.value,t:r.updated_at,by:r.updated_by};if(r.updated_by)ids.add(r.updated_by);});
@@ -1407,12 +1412,18 @@ function renderDetails(id){
   const by=[...new Set(Object.values(d).map(x=>x.by).filter(Boolean))];
   if(by.length)h+=`<p class="byline">Details added by <span data-names="${by.join(",")}">family editors</span>.</p>`;
   if(canEditNow()||famAny(id))h+=`<button class="ghost small" data-act="edit">${Object.keys(d).length?"Add or change details":"Add details"}</button>`;
-  if((canEditNow()||famCan(id,"person"))&&e.added&&(e.kind!=="spouse"||cloud.isAdmin)){
+  if((canEditNow()||famCan(id,"person"))&&e.added&&e.kind!=="spouse"&&!cloud.isAdmin){
     const asked=cloud.myRem.some(r=>r.person_id===id&&r.field==="person"&&r.status==="pending");
     h+=`<div style="margin-top:14px">`+(cloud.isAdmin
       ?`<button class="linkish" data-act="rmp">Remove this person from the tree</button><div class="rmbox" data-for="person" hidden>Remove ${esc(e.name)} and anyone added under them, with their details? This cannot be undone.<div class="row" style="margin:8px 0 0"><button class="solid small" data-act="rmp-now">Yes, remove</button><button class="ghost small" data-act="rmp-cancel">Keep</button></div></div>`
       :asked?`<p class="hintline">You have asked the admin to remove this person.</p>`
       :`<button class="linkish" data-act="rmp">Ask the admin to remove this person</button><div class="rmbox" data-for="person" hidden><label>Why should ${esc(e.name)} be removed?<input name="why-person" maxlength="300"></label><div class="row" style="margin:0"><button class="solid small" data-act="rmp-ask">Send to the admin</button><button class="ghost small" data-act="rmp-cancel">Cancel</button></div></div>`)+`<p class="status" id="pstatus2" aria-live="polite"></p></div>`;
+  }
+  if(canEditNow()&&cloud.isAdmin&&(e.kind==="spouse"?e.partner.gen>1:!!e.parent)&&(e.added||idHash.has(e.id))){
+    const more=e.kind==="spouse"?0:subtreeIds(e).length-1;
+    h+=`<div style="margin-top:16px"><button class="linkish danger" data-act="adel">Delete from the tree</button><div class="rmbox" data-for="adel" hidden>
+      Delete ${esc(e.name||"this person")}${more?` and the ${more} ${more===1?"person":"people"} under them (their husbands or wives and descendants)`:""}? ${e.kind==="spouse"&&e.union.children.length?"Their children stay with "+esc(e.partner.name)+". ":""}They will disappear from the tree with no change history, and their details and photos will be deleted. ${e.added?"This cannot be undone.":"Only you can bring back what came from the 2026 record, from the Contribute page; anyone added online is gone for good."}
+      <div class="row" style="margin:8px 0 0"><button class="solid small" data-act="adel-now">Delete</button><button class="ghost small" data-act="rmp-cancel">Keep</button></div></div><p class="status" id="adelst" aria-live="polite"></p></div>`;
   }
   if(canEditNow()&&e.kind==="spouse"&&e.partner.gen>1){
     const cur=e.union.unwed?"unwed":"married",ow=otherWord(e.union);
@@ -1422,7 +1433,7 @@ function renderDetails(id){
       <option value="hidden">Not married: leave the ${ow} off the tree</option></select>
       <div class="row" style="margin:8px 0 0"><button class="solid small" data-act="us-save" disabled>Save</button><span class="status" id="usstatus" aria-live="polite"></span></div></div>`;
   }
-  if(canEditNow()&&e.kind==="spouse"&&!(cloud.isAdmin&&e.added)){
+  if(canEditNow()&&e.kind==="spouse"&&!cloud.isAdmin){
     const w=spWord(e),kids=e.union.children.length;
     h+=`<div style="margin-top:14px">`+(e.partner.gen===1
       ?`<p class="hintline">The founder’s wives start the family branches, so only the admin can change them.</p>`
@@ -1534,6 +1545,13 @@ $("#panel").addEventListener("click",async ev=>{
         if(v==="hidden"||!getAny(id)){closePanel();select(pid);}else{renderDetails(id);const st=$("#usstatus");if(st)st.textContent="Saved";}break;}
       case "us-show":{const sid=b.dataset.sid,u=getAny(id).unions.find(x=>x.hiddenOther&&x.hiddenOther.id===sid);b.disabled=true;
         chk(await sb.rpc("set_union_status",{sid,partner:id,st:"unwed"}));await loadDetails();if(view==="manage")renderManage();select(sid);break;}
+      case "adel":box.querySelector('.rmbox[data-for="adel"]').hidden=false;b.hidden=true;break;
+      case "adel-now":{const e=getAny(id),ids=subtreeIds(e),hs=!e.added&&idHash.has(id)?[idHash.get(id)]:[];
+        const back=e.kind==="spouse"?e.partner.id:e.parent.id;b.disabled=true;
+        try{const paths=chk(await sb.rpc("admin_delete",{hs,ids,union_key:e.kind==="spouse"?"u"+e.union.i:null}))||[];
+          const ph=paths.filter(p=>PHOTO_RE.test(p));if(ph.length)await sb.storage.from("photos").remove(ph);}
+        catch(err){b.disabled=false;const st=$("#adelst");if(st){st.textContent=errText(err);st.classList.add("bad");}break;}
+        closePanel();await loadDetails();if(view==="manage")renderManage();if(getAny(back))select(back);break;}
       case "rms":box.querySelector('.rmbox[data-for="spouse"]').hidden=false;b.hidden=true;break;
       case "rms-now":{const sp=getAny(id);b.disabled=true;
         try{const paths=chk(await sb.rpc("remove_spouse",{sid:id,partner:sp.partner.id,label:(sp.name||"Not recorded")+" ("+spWord(sp)+" of "+sp.partner.name+")"}))||[];
@@ -1591,6 +1609,9 @@ function renderContribute(){
     h+=`<h3>People asking to become editors</h3>`+(pend.length?`<ul class="cards">`+pend.map(r=>`<li><span class="who2">${esc(r.name||"No name given")}</span>${claimOf(r.user_id)?` <span class="byline">says they are</span> ${btn(claimOf(r.user_id))}`:""} <span class="byline">(${esc(r.email||"")}, ${when(r.requested_at)})</span><p class="said">${esc(r.note||"")}</p><div class="row" style="margin:0"><button class="solid small" data-act="approve" data-uid="${r.user_id}">Approve as editor</button><button class="ghost small" data-act="decline" data-uid="${r.user_id}">Decline</button></div></li>`).join("")+`</ul>`:`<p>No one is waiting.</p>`);
     h+=`<h3>Requests to remove something</h3>`+(rem.length?`<ul class="cards">`+rem.map(r=>{const e=getAny(r.person_id),cur=details(r.person_id)[r.field];return `<li><span class="who2">${r.field==="person"?"Remove this person (and anyone added under them):":`Remove the ${esc(FLABEL(r.field))} of`} ${e?`<button class="who" data-go="${e.id}">${esc(e.name||"Name not recorded")}</button>`:"someone no longer in the record"}</span>${cur&&r.field!=="photo"?`<p class="said">Currently: “${esc(cur.v.length>140?cur.v.slice(0,140)+"…":cur.v)}”</p>`:""}<p class="said">Asked by ${esc(cloud.names[r.requested_by]||"a family member")} on ${when(r.created_at)}: ${esc(r.reason||"")}</p><div class="row" style="margin:0"><button class="solid small" data-act="rem-yes" data-rid="${r.id}">Remove it</button><button class="ghost small" data-act="rem-no" data-rid="${r.id}">Keep it</button></div></li>`;}).join("")+`</ul>`:`<p>Nothing is waiting.</p>`);
     h+=adminClaimsHtml();
+    if(cloud.deleted&&cloud.deleted.length)h+=`<h3>Deleted from the tree</h3><p class="byline">Only you can see this list.</p><ul class="cards">`+cloud.deleted.map(({h:hh,e,at})=>
+      `<li><span class="who2">${esc(e.name||"Name not recorded")}</span>, ${esc(e.kind==="spouse"?(e.union.unwed?unwedPhrase(e.union):spWord(e)+" of "+e.partner.name):shortRel(e).replace(/^./,c=>c.toLowerCase()))} <span class="byline">(deleted ${when(at)})</span>
+       <div class="row" style="margin:6px 0 0"><button class="ghost small" data-act="del-restore" data-h="${hh}">Bring back</button></div></li>`).join("")+`</ul>`;
     if(cloud.hiddenSp&&cloud.hiddenSp.size)h+=`<h3>Husbands and wives removed by editors</h3><ul class="cards">`+[...cloud.hiddenSp.values()].map(({sp,row})=>
       `<li><span class="who2">${esc(sp.name||"Not recorded")}</span>, ${esc(spWord(sp))} of ${btn(sp.partner)} <span class="byline">(removed ${when(row.removed_at)}${row.removed_by&&cloud.names[row.removed_by]?" by "+esc(cloud.names[row.removed_by]):""})</span>
        <div class="row" style="margin:6px 0 0"><button class="ghost small" data-act="sp-restore" data-sid="${sp.id}">Restore</button></div></li>`).join("")+`</ul>`;
@@ -1647,6 +1668,7 @@ $("#contribute-body").addEventListener("click",async ev=>{
         chk(await sb.from("editor_requests").upsert({user_id:cloud.me,name:name.slice(0,80),note:note.slice(0,400),status:"pending",decided_at:null,created_at:new Date().toISOString()},{onConflict:"user_id"}));
         await loadMine();break;}
       case "approve":chk(await sb.rpc("approve_editor",{uid}));await loadAdmin();break;
+      case "del-restore":chk(await sb.rpc("admin_restore",{h:b.dataset.h}));await loadDetails();await loadAdmin();break;
       case "sp-restore":chk(await sb.rpc("restore_spouse",{sid:b.dataset.sid}));await loadDetails();await loadAdmin();break;
       case "claim-yes":{const sc=claimScope(b.dataset.pid);chk(await sb.rpc("approve_claim",{uid,parents:sc.parents,family:sc.family,partner:sc.partner}));await loadAdmin();await loadClaims();break;}
       case "claim-no":chk(await sb.from("claims").delete().eq("user_id",uid));await loadAdmin();await loadClaims();break;
@@ -1777,6 +1799,47 @@ function applyUnionStatus(){
     if(r.status==="hidden"){u.spouse=null;u.hiddenOther=sp;spouses.delete(sp.id);undoAdded.push(()=>{u.spouse=sp;u.hiddenOther=null;spouses.set(sp.id,sp);});}
   });
 }
+/* admin deletions: entries from the 2026 record are matched by a one-way fingerprint, so the database keeps no names */
+const idHash=new Map();
+async function hashIds(){
+  if(idHash.size||!(window.crypto&&crypto.subtle))return;
+  const enc=new TextEncoder(),ids=[...people.values(),...spouses.values()].filter(e=>!e.added).map(e=>e.id);
+  await Promise.all(ids.map(async id=>{const b=await crypto.subtle.digest("SHA-256",enc.encode("nwg:"+id));
+    idHash.set(id,[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""));}));
+}
+function subtreeIds(e){ // everyone who goes with this entry: a person with their husbands or wives and descendants
+  const out=[];
+  const walk=p=>{out.push(p.id);p.unions.forEach(u=>{if(u.spouse)out.push(u.spouse.id);u.children.forEach(c=>{if(c.kind==="person")walk(c);});});};
+  if(e.kind==="spouse")out.push(e.id);else walk(e);
+  return out;
+}
+function hideDeleted(){
+  cloud.deleted=[];
+  const byHash=new Map([...idHash].map(([id,h])=>[h,id]));
+  (cloud.hiddenH||[]).forEach(r=>{
+    const e=getAny(byHash.get(r.h));if(!e)return;
+    if(e.kind==="spouse"){
+      if(e.partner.gen===1)return;
+      const u=e.union,par=u.of,at=par.unions.indexOf(u),solo=u.solo;
+      spouses.delete(e.id);
+      if(!u.children.length&&at>=0){par.unions.splice(at,1);undoAdded.push(()=>{par.unions.splice(at,0,u);spouses.set(e.id,e);});}
+      else{u.spouse=null;u.solo=true;undoAdded.push(()=>{u.spouse=e;u.solo=solo;spouses.set(e.id,e);});}
+    }else{
+      if(!e.parent)return;
+      const u=e.union,at=u.children.indexOf(e),gone=[];
+      const walk=p=>{gone.push([people,p]);p.unions.forEach(x=>{if(x.spouse)gone.push([spouses,x.spouse]);x.children.forEach(c=>{if(c.kind==="person")walk(c);});});};
+      walk(e);
+      if(at>=0)u.children.splice(at,1);
+      gone.forEach(([m,x])=>m.delete(x.id));
+      undoAdded.push(()=>{gone.forEach(([m,x])=>m.set(x.id,x));if(at>=0)u.children.splice(at,0,e);});
+    }
+    cloud.deleted.push({h:r.h,e,at:r.at});
+  });
+  if(!cloud.deleted.length)return;
+  people.forEach(p=>p.unions.forEach(u=>{ // "also shown with..." pointers to someone deleted
+    for(let i=u.children.length-1;i>=0;i--){const c=u.children[i];if(c.kind==="ref"&&!people.has(c.ref)){u.children.splice(i,1);undoAdded.push(()=>{u.children.splice(i,0,c);});}}
+  }));
+}
 const spWord=sp=>sp.sex==="m"||sp.partner.sex==="f"?"husband":sp.sex==="f"||sp.partner.sex==="m"?"wife":"husband or wife";
 function addChild(par,r){
   let u=null;
@@ -1807,6 +1870,7 @@ function applyCloud(){
   }
   hideRemovedSpouses();
   applyUnionStatus();
+  hideDeleted();
   cloud.data.forEach((f,id)=>{const e=getAny(id);if(e&&f.name&&f.name.v)e.name=f.name.v;});
   applySexes();
   rebuildTree();
@@ -1866,7 +1930,7 @@ function addForm(e,kind){
     h+=`<b>New child of ${esc(par.name)}</b><div class="mgrid"><label>Full name<input name="nm" maxlength="120" autocomplete="off"></label>
       <label>Son or daughter<select name="sx"><option value="">Not sure</option><option value="m">Son</option><option value="f">Daughter</option></select></label>`;
     if(e.kind==="spouse")h+=`<input type="hidden" name="op" value="${e.id}">`;
-    else if(par.unions.length)h+=`<label>Other parent<select name="op">${par.unions.map(u=>`<option value="${u.spouse?u.spouse.id:"u"+u.i}">${esc(u.spouse&&u.spouse.name?u.spouse.name:"Not recorded")}</option>`).join("")}</select></label>`;
+    else if(par.unions.length)h+=`<label>Other parent<select name="op">${par.unions.map(u=>`<option value="${u.spouse?u.spouse.id:"u"+u.i}">${esc(u.spouse&&u.spouse.name?u.spouse.name:u.solo?"No other parent":"Not recorded")}</option>`).join("")}</select></label>`;
     h+=`<label>Born (optional)<input name="bn" maxlength="80" placeholder="Year or date"></label></div>`;
   }
   h+=`<div class="row" style="margin:10px 0 0"><button class="solid small" data-m="add-save">Add to the tree</button><button class="ghost small" data-m="add-cancel">Cancel</button><span class="status" data-st></span></div></div></td></tr>`;
@@ -2687,7 +2751,7 @@ function famAddForm(kind){
   let h=`<div class="madd" data-kind="${kind}"><b>${kind==="spouse"?(f.x.sex==="m"?"Add your wife":f.x.sex==="f"?"Add your husband":"Add your wife or husband"):"Add your child"}</b><div class="mgrid"><label>Full name<input name="nm" maxlength="120" autocomplete="off"></label>`;
   if(kind==="child"){
     h+=`<label>Son or daughter<select name="sx"><option value="">Not sure</option><option value="m">Son</option><option value="f">Daughter</option></select></label>`;
-    if(f.x.kind!=="spouse"&&f.x.unions.length)h+=`<label>Other parent<select name="op">${f.x.unions.map(u=>`<option value="${u.spouse?u.spouse.id:"u"+u.i}">${esc(u.spouse&&u.spouse.name?u.spouse.name:"Not recorded")}</option>`).join("")}</select></label>`;
+    if(f.x.kind!=="spouse"&&f.x.unions.length)h+=`<label>Other parent<select name="op">${f.x.unions.map(u=>`<option value="${u.spouse?u.spouse.id:"u"+u.i}">${esc(u.spouse&&u.spouse.name?u.spouse.name:u.solo?"No other parent":"Not recorded")}</option>`).join("")}</select></label>`;
     h+=`<label>Born (optional)<input name="bn" maxlength="80" placeholder="e.g. 12 March 2015"></label>`;
   }
   return h+`</div><div class="row" style="margin:10px 0 0"><button class="solid small" data-f="add">Add to the tree</button><button class="ghost small" data-f="cancel">Cancel</button><span class="status" data-st></span></div></div>`;
